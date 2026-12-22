@@ -15,6 +15,7 @@ from pyspark.sql import functions as F
 
 from .contracts import EQUIPMENT, PARTS, WORK_ORDERS, Contract, validate
 from .gold import GOLD_TABLES, ORPHAN_ORDERS
+from .java import require_java
 from .merge import merge_latest
 from .metrics import Metrics
 from .storage import Storage
@@ -159,6 +160,7 @@ class Pipeline:
 
 
 def local_spark() -> SparkSession:
+    require_java()
     return (
         SparkSession.builder.master("local[2]")
         .appName("secure-lakehouse")
