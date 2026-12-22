@@ -36,18 +36,24 @@ os.environ.pop("AWS_PROFILE", None)
 os.environ.pop("AWS_SESSION_TOKEN", None)
 
 
-def wait_for_server(server: subprocess.Popen) -> None:
-    for _ in range(60):
+def wait_for_server(server: subprocess.Popen, log: Path, seconds: int = 180) -> None:
+    """The first start can be slow: Python compiles moto and macOS scans the new files."""
+    print("Starting the simulated AWS (the first time can take a few minutes)", flush=True)
+    # Skip any system proxy, which could swallow requests to this machine.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    problem = "no response"
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
         if server.poll() is not None:
-            sys.exit(
-                "moto_server stopped. Run `make setup`, and check nothing else uses port 5555."
-            )
+            problem = "it stopped. Run `make setup`, and check nothing else uses port 5555"
+            break
         try:
-            urllib.request.urlopen(f"{ENDPOINT}/moto-api/", timeout=1)
+            opener.open(f"{ENDPOINT}/moto-api/", timeout=5).close()
             return
-        except OSError:
+        except OSError as err:
+            problem = str(err)
             time.sleep(0.5)
-    sys.exit("moto_server did not start")
+    sys.exit(f"The simulated AWS did not start: {problem}\n{log.read_text()[-3000:]}")
 
 
 def deploy(work: Path) -> dict:
@@ -135,17 +141,21 @@ def attack_and_verify(out: dict) -> None:
 
 def main() -> None:
     subprocess.run([sys.executable, str(ROOT / "scripts" / "build.py")], check=True)
-    server = subprocess.Popen(
-        [sys.executable, "-m", "moto.server", "-H", "127.0.0.1", "-p", "5555"],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    try:
-        wait_for_server(server)
-        with tempfile.TemporaryDirectory() as tmp:
-            attack_and_verify(deploy(Path(tmp)))
-    finally:
-        server.terminate()
+    with tempfile.TemporaryDirectory() as tmp:
+        log = Path(tmp) / "moto.log"
+        with log.open("w") as out:
+            server = subprocess.Popen(
+                [sys.executable, "-m", "moto.server", "-H", "127.0.0.1", "-p", "5555"],
+                stdout=out,
+                stderr=subprocess.STDOUT,
+            )
+        try:
+            wait_for_server(server, log)
+            print("Building the cloud with Terraform (downloads the AWS plugin)", flush=True)
+            attack_and_verify(deploy(Path(tmp) / "work"))
+        finally:
+            server.terminate()
+            server.wait()
 
 
 if __name__ == "__main__":
