@@ -26,6 +26,15 @@ flowchart LR
 
 Needs Python 3.10+, Java 17 and Terraform (or OpenTofu). No AWS account.
 
+Java 24 and newer don't work with Spark 3.5. If `java -version` shows one, install 17 beside it:
+
+```bash
+brew install openjdk@17   # macOS
+export JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home"
+```
+
+Then:
+
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 make setup
@@ -33,6 +42,10 @@ make run          # process three days of data and print the gold tables
 make test
 make local-cloud  # deploy the Terraform to a simulated AWS, attack it, check the repairs
 ```
+
+On a Mac, if this folder is synced by iCloud (Documents and Desktop often are), create the
+environment elsewhere, for example `python3 -m venv ~/.venvs/secure-lakehouse`. iCloud can move
+its files off the disk, which makes Python very slow or stops it starting.
 
 `make local-cloud` ends like this:
 
